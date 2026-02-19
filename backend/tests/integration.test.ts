@@ -7,6 +7,8 @@ describe("API Integration Tests", () => {
   let expertId: string;
   let contactRequestId: string;
   let consultationId: string;
+  let expertAuthToken: string;
+  let expertUserId: string;
 
   // ============================================================================
   // Users API Tests
@@ -175,6 +177,18 @@ describe("API Integration Tests", () => {
   // ============================================================================
 
   describe("Experts API", () => {
+    test("Seed experts database", async () => {
+      const res = await api("/api/experts/seed", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+      await expectStatus(res, 200);
+      const data = await res.json();
+      expect(data.success).toBe(true);
+      expect(data.count).toBeGreaterThan(0);
+      expect(Array.isArray(data.experts)).toBe(true);
+    });
+
     test("Create an expert", async () => {
       const res = await api("/api/experts", {
         method: "POST",
@@ -308,6 +322,107 @@ describe("API Integration Tests", () => {
   });
 
   // ============================================================================
+  // Expert Auth API Tests
+  // ============================================================================
+
+  describe("Expert Auth API", () => {
+    test("Sign up an expert", async () => {
+      const res = await api("/api/expert-auth/sign-up", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "expertauth@test.com",
+          password: "TestPassword123",
+          name: "Expert Auth User",
+        }),
+      });
+      await expectStatus(res, 200);
+      const data = await res.json();
+      expect(data.token).toBeDefined();
+      expect(data.user).toBeDefined();
+      expertAuthToken = data.token;
+      expertUserId = data.user.id;
+    });
+
+    test("Sign up without required email should fail", async () => {
+      const res = await api("/api/expert-auth/sign-up", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          password: "TestPassword123",
+        }),
+      });
+      await expectStatus(res, 400);
+    });
+
+    test("Sign up without required password should fail", async () => {
+      const res = await api("/api/expert-auth/sign-up", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "another@test.com",
+        }),
+      });
+      await expectStatus(res, 400);
+    });
+
+    test("Sign in an expert", async () => {
+      const res = await api("/api/expert-auth/sign-in", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "expertauth@test.com",
+          password: "TestPassword123",
+        }),
+      });
+      await expectStatus(res, 200);
+      const data = await res.json();
+      expect(data.token).toBeDefined();
+      expect(data.user).toBeDefined();
+    });
+
+    test("Sign in with wrong password returns 401", async () => {
+      const res = await api("/api/expert-auth/sign-in", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "expertauth@test.com",
+          password: "WrongPassword",
+        }),
+      });
+      await expectStatus(res, 401);
+    });
+
+    test("Sign in with nonexistent email returns 401", async () => {
+      const res = await api("/api/expert-auth/sign-in", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "nonexistent@test.com",
+          password: "TestPassword123",
+        }),
+      });
+      await expectStatus(res, 401);
+    });
+
+    test("Get current authenticated expert", async () => {
+      const res = await authenticatedApi("/api/expert-auth/me", expertAuthToken, {
+        method: "GET",
+      });
+      await expectStatus(res, 200);
+      const data = await res.json();
+      expect(data.user).toBeDefined();
+    });
+
+    test("Get current authenticated expert without token returns 401", async () => {
+      const res = await api("/api/expert-auth/me", {
+        method: "GET",
+      });
+      await expectStatus(res, 401);
+    });
+  });
+
+  // ============================================================================
   // Contact Requests API Tests
   // ============================================================================
 
@@ -425,6 +540,15 @@ describe("API Integration Tests", () => {
       expect(data.userId).toBe(userId);
       expect(data.status).toBeDefined();
       consultationId = data.id;
+    });
+
+    test("Create consultation without required userId should fail", async () => {
+      const res = await api("/api/consultations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      await expectStatus(res, 400);
     });
 
     test("Get consultations list for user", async () => {

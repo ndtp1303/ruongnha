@@ -1,5 +1,6 @@
 import { createApplication } from "@specific-dev/framework";
-import * as schema from './db/schema/schema.js';
+import * as appSchema from './db/schema/schema.js';
+import * as authSchema from './db/schema/auth-schema.js';
 import { eq } from 'drizzle-orm';
 
 // Import route registration functions
@@ -8,9 +9,17 @@ import * as farmerProfilesRoutes from './routes/farmer-profiles.js';
 import * as expertsRoutes from './routes/experts.js';
 import * as contactRequestsRoutes from './routes/contact-requests.js';
 import * as consultationsRoutes from './routes/consultations.js';
+import * as seedExpertsRoutes from './routes/seed-experts.js';
+import * as expertAuthRoutes from './routes/expert-auth.js';
+
+// Combine app and auth schemas
+const schema = { ...appSchema, ...authSchema };
 
 // Create application with schema for full database type support
 export const app = await createApplication(schema);
+
+// Enable authentication
+app.withAuth();
 
 // Export App type for use in route files
 export type App = typeof app;
@@ -18,7 +27,7 @@ export type App = typeof app;
 // Seed experts on startup
 async function seedExperts() {
   try {
-    const existingExperts = await app.db.select().from(schema.experts);
+    const existingExperts = await app.db.select().from(appSchema.experts);
     if (existingExperts.length > 0) {
       app.logger.info({ count: existingExperts.length }, 'Experts already seeded');
       return;
@@ -99,7 +108,7 @@ async function seedExperts() {
       },
     ];
 
-    await app.db.insert(schema.experts).values(experts);
+    await app.db.insert(appSchema.experts).values(experts);
     app.logger.info({ count: experts.length }, 'Experts seeded successfully');
   } catch (error) {
     app.logger.error({ err: error }, 'Failed to seed experts');
@@ -113,6 +122,8 @@ farmerProfilesRoutes.register(app, app.fastify);
 expertsRoutes.register(app, app.fastify);
 contactRequestsRoutes.register(app, app.fastify);
 consultationsRoutes.register(app, app.fastify);
+seedExpertsRoutes.register(app, app.fastify);
+expertAuthRoutes.register(app, app.fastify);
 
 // Seed data and start application
 await seedExperts();
