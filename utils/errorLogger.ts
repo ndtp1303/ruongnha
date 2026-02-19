@@ -2,6 +2,11 @@
 import { Platform } from "react-native";
 import Constants from "expo-constants";
 
+// 🔧 ERROR LOGGING CONFIGURATION
+// Set to `true` to enable error logging, `false` to disable
+// Change this flag to control whether errors are logged and sent to the server
+const IS_ERROR_LOGGING_ENABLED = false; // ✅ DISABLED as requested
+
 // Global error logging for runtime errors
 // Captures console.log/warn/error and sends to Natively server for AI debugging
 
@@ -94,6 +99,12 @@ let fetchErrorLogged = false;
 
 // Flush the log queue to server
 const flushLogs = async () => {
+  // Exit early if logging is disabled
+  if (!IS_ERROR_LOGGING_ENABLED) {
+    logQueue = [];
+    return;
+  }
+
   if (logQueue.length === 0) return;
 
   const logsToSend = [...logQueue];
@@ -130,6 +141,11 @@ const flushLogs = async () => {
 
 // Queue a log to be sent
 const queueLog = (level: string, message: string, source: string = '') => {
+  // Exit early if logging is disabled
+  if (!IS_ERROR_LOGGING_ENABLED) {
+    return;
+  }
+
   const logKey = `${level}:${message}`;
 
   // Skip duplicates
@@ -153,6 +169,11 @@ const queueLog = (level: string, message: string, source: string = '') => {
 
 // Function to send errors to parent window (React frontend) - for web iframe mode
 const sendErrorToParent = (level: string, message: string, data: any) => {
+  // Exit early if logging is disabled
+  if (!IS_ERROR_LOGGING_ENABLED) {
+    return;
+  }
+
   // Create a simple key to identify duplicate errors
   const errorKey = `${level}:${message}:${JSON.stringify(data)}`;
 
@@ -214,7 +235,7 @@ const extractSourceLocation = (stack: string): string => {
   }
 
   return '';
-};
+}
 
 // Function to get caller information from stack trace
 const getCallerInfo = (): string => {
@@ -276,6 +297,12 @@ const stringifyArgs = (args: any[]): string => {
 };
 
 export const setupErrorLogging = () => {
+  // Exit early if logging is disabled
+  if (!IS_ERROR_LOGGING_ENABLED) {
+    console.log('[Natively] Error logging is DISABLED. To enable, set IS_ERROR_LOGGING_ENABLED = true in utils/errorLogger.ts');
+    return;
+  }
+
   // Don't initialize in production builds - no need for log forwarding
   if (!__DEV__) {
     return;
