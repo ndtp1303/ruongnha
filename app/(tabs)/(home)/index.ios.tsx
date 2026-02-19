@@ -1,3 +1,5 @@
 
 // iOS-specific home screen - delegates to the main cross-platform implementation
-export { default } from './index';
+import HomeScreen from './index';
+
+export default HomeScreen;

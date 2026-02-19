@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -42,21 +42,12 @@ export default function ChatScreen() {
   const [errorModal, setErrorModal] = useState<{ visible: boolean; message: string }>({ visible: false, message: '' });
   const flatListRef = useRef<FlatList>(null);
 
-  useEffect(() => {
-    console.log('ChatScreen mounted');
-    initializeChat();
-  }, []);
-
-  function showError(message: string) {
-    setErrorModal({ visible: true, message });
-  }
-
-  async function initializeChat() {
+  const initializeChat = useCallback(async () => {
     try {
       setInitializing(true);
       const userId = await getCurrentUserId();
       if (!userId) {
-        showError('Không tìm thấy thông tin người dùng. Vui lòng quay lại trang chủ.');
+        setErrorModal({ visible: true, message: 'Không tìm thấy thông tin người dùng. Vui lòng quay lại trang chủ.' });
         setInitializing(false);
         return;
       }
@@ -91,11 +82,16 @@ export default function ChatScreen() {
       }
     } catch (error) {
       console.error('Error initializing chat:', error);
-      showError('Không thể khởi tạo cuộc trò chuyện. Vui lòng thử lại.');
+      setErrorModal({ visible: true, message: 'Không thể khởi tạo cuộc trò chuyện. Vui lòng thử lại.' });
     } finally {
       setInitializing(false);
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    console.log('ChatScreen mounted');
+    initializeChat();
+  }, [initializeChat]);
 
   async function handleSendMessage() {
     if (!inputText.trim() || !consultationId || loading) {
@@ -137,7 +133,7 @@ export default function ChatScreen() {
       console.error('Error sending message:', error);
       // Remove temp message on error
       setMessages(prev => prev.filter(m => m.id !== tempUserMsg.id));
-      showError('Không thể gửi tin nhắn. Vui lòng kiểm tra kết nối và thử lại.');
+      setErrorModal({ visible: true, message: 'Không thể gửi tin nhắn. Vui lòng kiểm tra kết nối và thử lại.' });
     } finally {
       setLoading(false);
     }

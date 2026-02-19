@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Modal, FlatList, SafeAreaView } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { colors, commonStyles } from '@/styles/commonStyles';
@@ -38,13 +38,7 @@ function ExpertsScreen({ onClose, userId }: { onClose: () => void; userId: strin
   const [submitting, setSubmitting] = useState(false);
   const [infoModal, setInfoModal] = useState<{ visible: boolean; message: string; isSuccess?: boolean }>({ visible: false, message: '' });
 
-  useEffect(() => { loadExperts(); }, []);
-  useEffect(() => {
-    if (selectedSpecialty === 'Tất cả') setFilteredExperts(experts);
-    else setFilteredExperts(experts.filter(e => e.specialty.includes(selectedSpecialty)));
-  }, [selectedSpecialty, experts]);
-
-  async function loadExperts() {
+  const loadExperts = useCallback(async () => {
     try {
       setLoading(true);
       console.log('[API] Loading experts...');
@@ -57,7 +51,13 @@ function ExpertsScreen({ onClose, userId }: { onClose: () => void; userId: strin
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
+
+  useEffect(() => { loadExperts(); }, [loadExperts]);
+  useEffect(() => {
+    if (selectedSpecialty === 'Tất cả') setFilteredExperts(experts);
+    else setFilteredExperts(experts.filter(e => e.specialty.includes(selectedSpecialty)));
+  }, [selectedSpecialty, experts]);
 
   function openContactModal(expert: ApiExpert) {
     setContactModal({ visible: true, expert });
@@ -257,9 +257,7 @@ function FarmerProfileScreen({ onClose, userId }: { onClose: () => void; userId:
   const [notes, setNotes] = useState('');
   const [infoModal, setInfoModal] = useState<{ visible: boolean; message: string; isSuccess?: boolean }>({ visible: false, message: '' });
 
-  useEffect(() => { if (userId) loadProfile(); else setLoading(false); }, [userId]);
-
-  async function loadProfile() {
+  const loadProfile = useCallback(async () => {
     try {
       setLoading(true);
       console.log('[API] Loading farmer profile for user:', userId);
@@ -285,7 +283,9 @@ function FarmerProfileScreen({ onClose, userId }: { onClose: () => void; userId:
     } finally {
       setLoading(false);
     }
-  }
+  }, [userId]);
+
+  useEffect(() => { if (userId) loadProfile(); else setLoading(false); }, [userId, loadProfile]);
 
   function toggleCrop(crop: string) {
     setSelectedCrops(prev => prev.includes(crop) ? prev.filter(c => c !== crop) : [...prev, crop]);
@@ -453,22 +453,24 @@ export default function HomeScreen() {
   const [showExperts, setShowExperts] = useState(false);
   const [showFarmerProfile, setShowFarmerProfile] = useState(false);
 
-  useEffect(() => {
-    console.log('HomeScreen mounted');
-    initializeApp();
-  }, []);
+  const updateGreeting = useCallback(() => {
+    const hour = new Date().getHours();
+    let greetingText = '';
 
-  useEffect(() => {
-    updateGreeting();
-    const interval = setInterval(updateGreeting, 60000);
-    return () => clearInterval(interval);
+    if (hour >= 5 && hour < 12) {
+      greetingText = 'Chào buổi sáng';
+    } else if (hour >= 12 && hour < 18) {
+      greetingText = 'Chào buổi chiều';
+    } else {
+      greetingText = 'Chào buổi tối';
+    }
+
+    const name = currentUser?.name || '';
+    const fullGreeting = name ? `${greetingText}, ${name}!` : greetingText;
+    setGreeting(fullGreeting);
   }, [currentUser]);
 
-  function showError(message: string) {
-    setErrorModal({ visible: true, message });
-  }
-
-  async function initializeApp() {
+  const initializeApp = useCallback(async () => {
     try {
       console.log('Initializing app...');
       setInitializing(true);
@@ -505,32 +507,26 @@ export default function HomeScreen() {
       }
     } catch (error) {
       console.error('Error initializing app:', error);
-      showError('Không thể khởi tạo ứng dụng. Vui lòng thử lại.');
+      setErrorModal({ visible: true, message: 'Không thể khởi tạo ứng dụng. Vui lòng thử lại.' });
     } finally {
       setInitializing(false);
     }
-  }
+  }, []);
 
-  function updateGreeting() {
-    const hour = new Date().getHours();
-    let greetingText = '';
+  useEffect(() => {
+    console.log('HomeScreen mounted');
+    initializeApp();
+  }, [initializeApp]);
 
-    if (hour >= 5 && hour < 12) {
-      greetingText = 'Chào buổi sáng';
-    } else if (hour >= 12 && hour < 18) {
-      greetingText = 'Chào buổi chiều';
-    } else {
-      greetingText = 'Chào buổi tối';
-    }
-
-    const name = currentUser?.name || '';
-    const fullGreeting = name ? `${greetingText}, ${name}!` : greetingText;
-    setGreeting(fullGreeting);
-  }
+  useEffect(() => {
+    updateGreeting();
+    const interval = setInterval(updateGreeting, 60000);
+    return () => clearInterval(interval);
+  }, [updateGreeting]);
 
   async function handleSaveName() {
     if (!userName.trim()) {
-      showError('Vui lòng nhập tên của bạn');
+      setErrorModal({ visible: true, message: 'Vui lòng nhập tên của bạn' });
       return;
     }
 
@@ -545,7 +541,7 @@ export default function HomeScreen() {
       console.log('[API] User created:', user.id);
     } catch (error) {
       console.error('Error saving user:', error);
-      showError('Không thể lưu thông tin. Vui lòng kiểm tra kết nối và thử lại.');
+      setErrorModal({ visible: true, message: 'Không thể lưu thông tin. Vui lòng kiểm tra kết nối và thử lại.' });
     } finally {
       setSavingUser(false);
     }
