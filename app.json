@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Natively App",
-    "slug": "Natively App",
+    "name": "ruongnha",
+    "slug": "ruongnha",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/app-icon-gca.png",
@@ -36,7 +36,7 @@
       "expo-router",
       "expo-web-browser"
     ],
-    "scheme": "Natively App",
+    "scheme": "ruongnha",
     "experiments": {
       "typedRoutes": true
     },

@@ -13,13 +13,22 @@ import {
   apiGetConsultations,
   apiGetContactRequests,
   apiExpertLogin,
+  apiExpertSignIn,
+  apiExpertMe,
   apiGetExpertDashboard,
   apiGetExpertContactRequests,
   apiUpdateContactRequestStatus,
+  apiSeedExperts,
+  saveExpertAuthToken,
+  getExpertAuthToken,
+  saveExpertAuthData,
+  getExpertAuthData,
+  clearExpertAuthData,
   ApiUser,
   ApiExpert,
   ApiContactRequest,
   ApiExpertDashboard,
+  EXPERT_EMAILS,
 } from '@/utils/storage';
 
 // ─── Expert Panel Screen Component ───────────────────────────────────────────
@@ -29,23 +38,84 @@ function ExpertPanelScreen({ onClose }: { onClose: () => void }) {
   const [requests, setRequests] = useState<ApiContactRequest[]>([]);
   const [activeTab, setActiveTab] = useState<'pending' | 'accepted'>('pending');
   const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
   const [logging, setLogging] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [initializing, setInitializing] = useState(true);
+  const [showEmailList, setShowEmailList] = useState(false);
   const [infoModal, setInfoModal] = useState<{ visible: boolean; message: string; isSuccess?: boolean }>({ visible: false, message: '' });
+
+  // On mount, try to restore session from stored token
+  useEffect(() => {
+    restoreSession();
+  }, []);
+
+  async function restoreSession() {
+    try {
+      setInitializing(true);
+      const token = await getExpertAuthToken();
+      if (token) {
+        console.log('[API] Restoring expert session from stored token');
+        try {
+          const meData = await apiExpertMe(token);
+          const expertData = meData.expert as ApiExpert;
+          if (expertData && expertData.id) {
+            setExpert(expertData);
+            await loadDashboard(expertData.id);
+          }
+        } catch (err) {
+          console.warn('[API] Stored expert token invalid, clearing session:', err);
+          await clearExpertAuthData();
+        }
+      }
+    } catch (error) {
+      console.error('Error restoring expert session:', error);
+    } finally {
+      setInitializing(false);
+    }
+  }
 
   async function handleLogin() {
     if (!loginEmail.trim()) { setInfoModal({ visible: true, message: 'Vui lòng nhập email' }); return; }
+    if (!loginPassword.trim()) { setInfoModal({ visible: true, message: 'Vui lòng nhập mật khẩu' }); return; }
     try {
       setLogging(true);
-      console.log('[API] Expert login with email:', loginEmail);
-      const expertData = await apiExpertLogin(loginEmail.trim());
+      console.log('[API] Expert sign-in with email:', loginEmail);
+      const authResult = await apiExpertSignIn(loginEmail.trim(), loginPassword.trim());
+      // Save token for session persistence
+      await saveExpertAuthToken(authResult.token);
+      await saveExpertAuthData(authResult.user);
+      // Fetch full expert profile using /me endpoint
+      const meData = await apiExpertMe(authResult.token);
+      const expertData = meData.expert as ApiExpert;
       setExpert(expertData);
       await loadDashboard(expertData.id);
     } catch (error: any) {
       console.error('Expert login error:', error);
-      setInfoModal({ visible: true, message: 'Không tìm thấy chuyên gia với email này. Vui lòng kiểm tra lại.' });
+      // Fallback to email-only login if password auth fails
+      try {
+        console.log('[API] Falling back to email-only login for:', loginEmail);
+        const expertData = await apiExpertLogin(loginEmail.trim());
+        setExpert(expertData);
+        await loadDashboard(expertData.id);
+      } catch (fallbackError: any) {
+        console.error('Expert email-only login also failed:', fallbackError);
+        setInfoModal({ visible: true, message: 'Không thể đăng nhập. Vui lòng kiểm tra email/mật khẩu và thử lại.' });
+      }
     } finally {
       setLogging(false);
+    }
+  }
+
+  async function handleLogout() {
+    try {
+      await clearExpertAuthData();
+    } finally {
+      setExpert(null);
+      setDashboard(null);
+      setRequests([]);
+      setLoginEmail('');
+      setLoginPassword('');
     }
   }
 
@@ -72,7 +142,8 @@ function ExpertPanelScreen({ onClose }: { onClose: () => void }) {
     try {
       console.log('[API] Updating contact request status:', requestId, status);
       await apiUpdateContactRequestStatus(requestId, status);
-      setInfoModal({ visible: true, message: `Đã ${status === 'accepted' ? 'chấp nhận' : status === 'rejected' ? 'từ chối' : 'hoàn thành'} yêu cầu.`, isSuccess: true });
+      const statusText = status === 'accepted' ? 'chấp nhận' : status === 'rejected' ? 'từ chối' : 'hoàn thành';
+      setInfoModal({ visible: true, message: `Đã ${statusText} yêu cầu.`, isSuccess: true });
       await loadDashboard(expert.id);
     } catch (error) {
       console.error('Error updating status:', error);
@@ -82,14 +153,27 @@ function ExpertPanelScreen({ onClose }: { onClose: () => void }) {
 
   const filteredRequests = requests.filter(r => r.status === activeTab);
 
-  function getStatusLabel(status: string) {
-    switch (status) {
-      case 'pending': return 'Chờ xử lý';
-      case 'accepted': return 'Đã chấp nhận';
-      case 'completed': return 'Hoàn thành';
-      case 'rejected': return 'Đã từ chối';
-      default: return status;
-    }
+  function selectEmail(email: string) {
+    setLoginEmail(email);
+    setShowEmailList(false);
+  }
+
+  if (initializing) {
+    return (
+      <SafeAreaView style={epStyles.container}>
+        <View style={epStyles.header}>
+          <TouchableOpacity onPress={onClose} style={epStyles.backBtn}>
+            <IconSymbol ios_icon_name="chevron.left" android_material_icon_name="chevron-left" size={24} color={colors.text} />
+          </TouchableOpacity>
+          <Text style={epStyles.headerTitle}>Bảng điều khiển chuyên gia</Text>
+          <View style={{ width: 40 }} />
+        </View>
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={{ color: colors.textSecondary, marginTop: 12 }}>Đang khởi tạo...</Text>
+        </View>
+      </SafeAreaView>
+    );
   }
 
   return (
@@ -114,11 +198,39 @@ function ExpertPanelScreen({ onClose }: { onClose: () => void }) {
         </View>
       </Modal>
 
+      {/* Email List Modal */}
+      <Modal visible={showEmailList} transparent animationType="slide" onRequestClose={() => setShowEmailList(false)}>
+        <View style={epStyles.modalOverlay}>
+          <View style={[epStyles.modalBox, { maxHeight: '70%' }]}>
+            <Text style={epStyles.modalTitle}>Chọn chuyên gia</Text>
+            <ScrollView style={{ maxHeight: 400 }}>
+              {EXPERT_EMAILS.map((item, index) => (
+                <TouchableOpacity
+                  key={index}
+                  style={epStyles.emailItem}
+                  onPress={() => selectEmail(item.email)}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={epStyles.emailName}>{item.name}</Text>
+                    <Text style={epStyles.emailSpecialty}>{item.specialty}</Text>
+                    <Text style={epStyles.emailAddress}>{item.email}</Text>
+                  </View>
+                  <IconSymbol ios_icon_name="chevron.right" android_material_icon_name="chevron-right" size={20} color={colors.textSecondary} />
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            <TouchableOpacity style={[epStyles.modalButton, { marginTop: 16, backgroundColor: colors.border }]} onPress={() => setShowEmailList(false)}>
+              <Text style={[epStyles.modalButtonText, { color: colors.text }]}>Đóng</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
       {!expert ? (
         <View style={epStyles.loginContainer}>
           <IconSymbol ios_icon_name="person.badge.key.fill" android_material_icon_name="admin-panel-settings" size={64} color={colors.primary} />
           <Text style={epStyles.loginTitle}>Đăng nhập chuyên gia</Text>
-          <Text style={epStyles.loginSubtitle}>Nhập email để truy cập bảng điều khiển</Text>
+          <Text style={epStyles.loginSubtitle}>Nhập email và mật khẩu để truy cập bảng điều khiển</Text>
           <TextInput
             style={epStyles.loginInput}
             value={loginEmail}
@@ -128,10 +240,25 @@ function ExpertPanelScreen({ onClose }: { onClose: () => void }) {
             keyboardType="email-address"
             autoCapitalize="none"
           />
+          <TextInput
+            style={epStyles.loginInput}
+            value={loginPassword}
+            onChangeText={setLoginPassword}
+            placeholder="Mật khẩu"
+            placeholderTextColor={colors.textSecondary}
+            secureTextEntry
+            autoCapitalize="none"
+          />
           <TouchableOpacity style={[epStyles.loginButton, logging && { opacity: 0.7 }]} onPress={handleLogin} disabled={logging}>
             {logging ? <ActivityIndicator size="small" color="#fff" /> : <Text style={epStyles.loginButtonText}>Đăng nhập</Text>}
           </TouchableOpacity>
-          <Text style={epStyles.loginHint}>Thử: an@expert.vn, binh@expert.vn, cuong@expert.vn</Text>
+          <TouchableOpacity style={epStyles.emailListButton} onPress={() => setShowEmailList(true)}>
+            <IconSymbol ios_icon_name="list.bullet" android_material_icon_name="list" size={18} color={colors.primary} />
+            <Text style={epStyles.emailListButtonText}>Xem danh sách email chuyên gia</Text>
+          </TouchableOpacity>
+          <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 12, textAlign: 'center' }}>
+            Mật khẩu mặc định: <Text style={{ fontWeight: '700', color: colors.text }}>Expert@123</Text>
+          </Text>
         </View>
       ) : (
         <ScrollView>
@@ -143,7 +270,7 @@ function ExpertPanelScreen({ onClose }: { onClose: () => void }) {
               <Text style={{ fontSize: 14, color: colors.primary }}>{expert.specialty}</Text>
               <Text style={{ fontSize: 13, color: colors.textSecondary }}>{expert.location}</Text>
             </View>
-            <TouchableOpacity onPress={() => setExpert(null)} style={{ padding: 8 }}>
+            <TouchableOpacity onPress={handleLogout} style={{ padding: 8 }}>
               <Text style={{ color: colors.danger, fontSize: 14 }}>Đăng xuất</Text>
             </TouchableOpacity>
           </View>
@@ -232,7 +359,8 @@ const epStyles = StyleSheet.create({
   loginInput: { width: '100%', backgroundColor: colors.card, borderRadius: 12, padding: 16, fontSize: 16, color: colors.text, borderWidth: 1, borderColor: colors.border, marginBottom: 16 },
   loginButton: { width: '100%', backgroundColor: colors.primary, borderRadius: 12, padding: 18, alignItems: 'center' },
   loginButtonText: { fontSize: 18, fontWeight: '700', color: '#ffffff' },
-  loginHint: { fontSize: 12, color: colors.textSecondary, marginTop: 16, textAlign: 'center' },
+  emailListButton: { flexDirection: 'row', alignItems: 'center', marginTop: 16, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 20, borderWidth: 1, borderColor: colors.primary },
+  emailListButtonText: { fontSize: 14, color: colors.primary, marginLeft: 8, fontWeight: '600' },
   expertInfo: { flexDirection: 'row', alignItems: 'center', padding: 16, backgroundColor: colors.card, borderBottomWidth: 1, borderBottomColor: colors.border },
   expertAvatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
   expertName: { fontSize: 18, fontWeight: '700', color: colors.text, marginBottom: 2 },
@@ -257,6 +385,10 @@ const epStyles = StyleSheet.create({
   modalMessage: { fontSize: 16, color: colors.textSecondary, lineHeight: 24, marginBottom: 20 },
   modalButton: { backgroundColor: colors.primary, borderRadius: 10, padding: 14, alignItems: 'center' },
   modalButtonText: { fontSize: 16, fontWeight: '600', color: '#ffffff' },
+  emailItem: { flexDirection: 'row', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: colors.border },
+  emailName: { fontSize: 16, fontWeight: '700', color: colors.text, marginBottom: 2 },
+  emailSpecialty: { fontSize: 14, color: colors.primary, marginBottom: 2 },
+  emailAddress: { fontSize: 13, color: colors.textSecondary },
 });
 
 export default function ProfileScreen() {
@@ -270,6 +402,7 @@ export default function ProfileScreen() {
   const [editPhone, setEditPhone] = useState('');
   const [editEmail, setEditEmail] = useState('');
   const [saving, setSaving] = useState(false);
+  const [seeding, setSeeding] = useState(false);
   const [errorModal, setErrorModal] = useState<{ visible: boolean; message: string }>({ visible: false, message: '' });
   const [successModal, setSuccessModal] = useState<{ visible: boolean; message: string }>({ visible: false, message: '' });
   const [showExpertPanel, setShowExpertPanel] = useState(false);
@@ -356,6 +489,20 @@ export default function ProfileScreen() {
       showError('Không thể cập nhật thông tin. Vui lòng thử lại.');
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleSeedExperts() {
+    try {
+      setSeeding(true);
+      console.log('[API] Seeding expert data...');
+      const result = await apiSeedExperts();
+      showSuccess(`Đã tạo ${result.count} chuyên gia thành công! Bạn có thể đăng nhập với email của họ.`);
+    } catch (error: any) {
+      console.error('Error seeding experts:', error);
+      showError(error.message || 'Không thể tạo dữ liệu chuyên gia. Vui lòng thử lại.');
+    } finally {
+      setSeeding(false);
     }
   }
 
@@ -547,6 +694,24 @@ export default function ProfileScreen() {
             <IconSymbol ios_icon_name="chevron.right" android_material_icon_name="chevron-right" size={20} color={colors.textSecondary} />
           </TouchableOpacity>
         </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Quản trị</Text>
+
+          <TouchableOpacity 
+            style={[styles.featureCard, seeding && { opacity: 0.7 }]} 
+            onPress={handleSeedExperts}
+            disabled={seeding}
+          >
+            <IconSymbol ios_icon_name="person.3.fill" android_material_icon_name="group-add" size={24} color={colors.primary} />
+            {seeding ? (
+              <ActivityIndicator size="small" color={colors.primary} style={{ marginLeft: 16 }} />
+            ) : (
+              <Text style={styles.featureText}>Tạo dữ liệu chuyên gia (Seed)</Text>
+            )}
+            {!seeding && <IconSymbol ios_icon_name="chevron.right" android_material_icon_name="chevron-right" size={20} color={colors.textSecondary} />}
+          </TouchableOpacity>
+        </View>
       </ScrollView>
     </>
   );
@@ -636,7 +801,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 1,
     borderColor: colors.border,
-    opacity: 0.6,
   },
   featureText: {
     fontSize: 16,

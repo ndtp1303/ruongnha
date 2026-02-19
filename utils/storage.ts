@@ -191,6 +191,47 @@ export async function apiGetExpertDashboard(expertId: string): Promise<ApiExpert
   return apiGet<ApiExpertDashboard>(`/api/experts/${expertId}/dashboard`);
 }
 
+export interface ApiSeedResponse {
+  success: boolean;
+  count: number;
+  experts: ApiExpert[];
+}
+
+export async function apiSeedExperts(): Promise<ApiSeedResponse> {
+  console.log('[API] POST /api/experts/seed');
+  return apiPost<ApiSeedResponse>('/api/experts/seed', {});
+}
+
+// ─── Expert Auth API ──────────────────────────────────────────────────────────
+export interface ApiExpertAuthResponse {
+  token: string;
+  user: object;
+}
+
+export async function apiExpertSignIn(email: string, password: string): Promise<ApiExpertAuthResponse> {
+  console.log('[API] POST /api/expert-auth/sign-in', { email });
+  return apiPost<ApiExpertAuthResponse>('/api/expert-auth/sign-in', { email, password });
+}
+
+export async function apiExpertSignUp(email: string, password: string, name?: string): Promise<ApiExpertAuthResponse> {
+  console.log('[API] POST /api/expert-auth/sign-up', { email, name });
+  return apiPost<ApiExpertAuthResponse>('/api/expert-auth/sign-up', { email, password, ...(name ? { name } : {}) });
+}
+
+export async function apiExpertMe(token: string): Promise<{ user: object; expert: object }> {
+  const url = `${BACKEND_URL}/api/expert-auth/me`;
+  console.log(`[API] GET ${url}`);
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data?.error || `Request failed with status ${response.status}`);
+  }
+  return data;
+}
+
 // ─── Contact Request API ──────────────────────────────────────────────────────
 export interface ApiContactRequest {
   id: string;
@@ -238,6 +279,8 @@ export async function apiUpdateContactRequestStatus(id: string, status: 'accepte
 const CURRENT_USER_KEY = '@smart_agriculture_current_user';
 const CURRENT_CONSULTATION_KEY = '@smart_agriculture_current_consultation';
 const CURRENT_USER_DATA_KEY = '@smart_agriculture_current_user_data';
+const EXPERT_AUTH_TOKEN_KEY = '@smart_agriculture_expert_auth_token';
+const EXPERT_AUTH_DATA_KEY = '@smart_agriculture_expert_auth_data';
 
 export async function saveCurrentUserId(userId: string) {
   try {
@@ -314,3 +357,60 @@ export async function clearAllUserData() {
     console.error('Error clearing all user data:', error);
   }
 }
+
+export async function saveExpertAuthToken(token: string) {
+  try {
+    await AsyncStorage.setItem(EXPERT_AUTH_TOKEN_KEY, token);
+    console.log('Saved expert auth token');
+  } catch (error) {
+    console.error('Error saving expert auth token:', error);
+  }
+}
+
+export async function getExpertAuthToken(): Promise<string | null> {
+  try {
+    return await AsyncStorage.getItem(EXPERT_AUTH_TOKEN_KEY);
+  } catch (error) {
+    console.error('Error getting expert auth token:', error);
+    return null;
+  }
+}
+
+export async function saveExpertAuthData(data: object) {
+  try {
+    await AsyncStorage.setItem(EXPERT_AUTH_DATA_KEY, JSON.stringify(data));
+  } catch (error) {
+    console.error('Error saving expert auth data:', error);
+  }
+}
+
+export async function getExpertAuthData(): Promise<any | null> {
+  try {
+    const data = await AsyncStorage.getItem(EXPERT_AUTH_DATA_KEY);
+    return data ? JSON.parse(data) : null;
+  } catch (error) {
+    console.error('Error getting expert auth data:', error);
+    return null;
+  }
+}
+
+export async function clearExpertAuthData() {
+  try {
+    await AsyncStorage.multiRemove([EXPERT_AUTH_TOKEN_KEY, EXPERT_AUTH_DATA_KEY]);
+    console.log('Cleared expert auth data');
+  } catch (error) {
+    console.error('Error clearing expert auth data:', error);
+  }
+}
+
+// ─── Expert Email List (for easy login) ───────────────────────────────────────
+export const EXPERT_EMAILS = [
+  { email: 'nguyenvanan@expert.vn', name: 'Nguyễn Văn An', specialty: 'Xâm nhập mặn' },
+  { email: 'tranthibinh@expert.vn', name: 'Trần Thị Bình', specialty: 'Sâu bệnh lúa' },
+  { email: 'leminhcuong@expert.vn', name: 'Lê Minh Cường', specialty: 'Dinh dưỡng đất' },
+  { email: 'phamthidung@expert.vn', name: 'Phạm Thị Dung', specialty: 'Thủy lợi' },
+  { email: 'vovanem@expert.vn', name: 'Võ Văn Em', specialty: 'Lúa-Tôm' },
+  { email: 'hoangthiphuong@expert.vn', name: 'Hoàng Thị Phượng', specialty: 'Cây ăn trái' },
+  { email: 'dangvangiang@expert.vn', name: 'Đặng Văn Giang', specialty: 'Thủy lợi & Mặn' },
+  { email: 'buithihoa@expert.vn', name: 'Bùi Thị Hoa', specialty: 'Bệnh cây' },
+];
