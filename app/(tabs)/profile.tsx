@@ -256,9 +256,6 @@ function ExpertPanelScreen({ onClose }: { onClose: () => void }) {
             <IconSymbol ios_icon_name="list.bullet" android_material_icon_name="list" size={18} color={colors.primary} />
             <Text style={epStyles.emailListButtonText}>Xem danh sách email chuyên gia</Text>
           </TouchableOpacity>
-          <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 12, textAlign: 'center' }}>
-            Mật khẩu mặc định: <Text style={{ fontWeight: '700', color: colors.text }}>Expert@123</Text>
-          </Text>
         </View>
       ) : (
         <ScrollView>
@@ -667,7 +664,7 @@ export default function ProfileScreen() {
               <IconSymbol ios_icon_name="person.2.fill" android_material_icon_name="group" size={32} color={colors.primary} />
               <View style={styles.statContent}>
                 <Text style={styles.statValue}>{contactRequestCount}</Text>
-                <Text style={styles.statLabel}>Liên hệ chuyên gia</Text>
+                <Text style={styles.statLabel}>LH chuyên gia</Text>
               </View>
             </View>
           </View>
@@ -692,24 +689,6 @@ export default function ProfileScreen() {
             <IconSymbol ios_icon_name="chart.bar.fill" android_material_icon_name="bar-chart" size={24} color={colors.primary} />
             <Text style={styles.featureText}>Bảng điều khiển chuyên gia</Text>
             <IconSymbol ios_icon_name="chevron.right" android_material_icon_name="chevron-right" size={20} color={colors.textSecondary} />
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Quản trị</Text>
-
-          <TouchableOpacity 
-            style={[styles.featureCard, seeding && { opacity: 0.7 }]} 
-            onPress={handleSeedExperts}
-            disabled={seeding}
-          >
-            <IconSymbol ios_icon_name="person.3.fill" android_material_icon_name="group-add" size={24} color={colors.primary} />
-            {seeding ? (
-              <ActivityIndicator size="small" color={colors.primary} style={{ marginLeft: 16 }} />
-            ) : (
-              <Text style={styles.featureText}>Tạo dữ liệu chuyên gia (Seed)</Text>
-            )}
-            {!seeding && <IconSymbol ios_icon_name="chevron.right" android_material_icon_name="chevron-right" size={20} color={colors.textSecondary} />}
           </TouchableOpacity>
         </View>
       </ScrollView>
