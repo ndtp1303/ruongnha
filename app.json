@@ -4,11 +4,11 @@
     "slug": "ruongnha",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/app-icon-gca.png",
+    "icon": "./assets/images/ruongnha.png",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "splash": {
-      "image": "./assets/images/app-icon-gca.png",
+      "image": "./assets/images/ruongnha.png",
       "resizeMode": "contain",
       "backgroundColor": "#000000"
     },
@@ -21,7 +21,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/images/app-icon-gca.png",
+        "foregroundImage": "./assets/images/ruongnha.png",
         "backgroundColor": "#000000"
       },
       "edgeToEdgeEnabled": true,
